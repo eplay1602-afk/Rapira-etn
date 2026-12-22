@@ -1,0 +1,168 @@
+name: Mobile preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/preview.yml'
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  EXPO_NO_TELEMETRY: '1'
+  EXPO_PUBLIC_ETN_MODE: demo
+
+jobs:
+  web:
+    name: Test and prepare iPhone web demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm run check && npm test
+      - run: npm run preview
+      - name: Package demo only
+        run: |
+          mkdir -p public-demo
+          cp icon.png public-demo/icon.png
+          node <<'JS'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('ETN_Rapira_Demo.html', 'utf8');
+          if (!html.includes('__ETN_STANDALONE__ = true')) throw Error('Expected standalone demo');
+          const head = [
+            '<meta name="apple-mobile-web-app-capable" content="yes">',
+            '<meta name="apple-mobile-web-app-title" content="ETN Rapira">',
+            '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+            '<link rel="apple-touch-icon" href="./icon.png">',
+            '<link rel="manifest" href="./manifest.webmanifest">'
+          ].join('\n');
+          fs.writeFileSync('public-demo/index.html', html
+            .replace('img-src data:', "manifest-src 'self'; img-src 'self' data:")
+            .replace('</head>', head + '</head>'));
+          fs.writeFileSync('public-demo/manifest.webmanifest', JSON.stringify({
+            name:'ETN Rapira',short_name:'ETN',lang:'ru',display:'standalone',
+            start_url:'./',scope:'./',background_color:'#0b0b11',theme_color:'#0b0b11',
+            icons:[{src:'./icon.png',sizes:'1024x1024',type:'image/png'}]
+          }));
+          JS
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public-demo
+
+  deploy:
+    name: Publish demo on GitHub Pages
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
+
+  android:
+    name: Android test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-fund --no-audit
+      - name: Prepare Android test app
+        run: |
+          node -e "const a=require('./app.json'); a.expo.android.package += '.preview'; require('fs').writeFileSync('app.json',JSON.stringify(a));"
+          NODE_ENV=production npx expo prebuild --platform android --no-install
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+          chmod +x android/gradlew
+          # Each test build gets its own disposable key. Never upload the keystore.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=ETN Preview"
+          cp "$RUNNER_TEMP/preview.jks" android/app/debug.keystore
+      - name: Compile with embedded JS
+        working-directory: android
+        env:
+          NODE_ENV: production
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" \
+            -Pandroid.enableMinifyInReleaseBuilds=false \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Verify package and signing
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ETN-Rapira-preview.apk
+          unzip -tq ETN-Rapira-preview.apk
+          unzip -Z1 ETN-Rapira-preview.apk | grep -Fx 'assets/index.android.bundle'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose ETN-Rapira-preview.apk
+          sha256sum ETN-Rapira-preview.apk > ETN-Rapira-preview.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ETN-Android
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ETN-Rapira-preview.apk
+            ETN-Rapira-preview.sha256
+
+  ios:
+    name: iOS Simulator
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - name: Generate the Xcode project
+        run: |
+          NODE_ENV=production npx expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+      - name: Compile simulator app with embedded JS
+        env:
+          NODE_ENV: production
+        run: |
+          xcodebuild -quiet -workspace ios/ETNRapira.xcworkspace -scheme ETNRapira \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -sdk iphonesimulator -derivedDataPath "$RUNNER_TEMP/ios-output" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+          products="$RUNNER_TEMP/ios-output/Build/Products/Release-iphonesimulator"
+          test -s "$products/ETNRapira.app/main.jsbundle"
+          ditto -c -k --keepParent "$products/ETNRapira.app" ETN-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ETN-iOS-Simulator
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+          path: ETN-iOS-Simulator.zip
