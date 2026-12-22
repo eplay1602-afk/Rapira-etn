@@ -2,10 +2,13 @@ name: Mobile preview
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/preview.yml'
+    inputs:
+      platform:
+        description: Preview to build
+        type: choice
+        required: true
+        default: all
+        options: [all, web, android, ios]
 
 permissions:
   contents: read
@@ -17,6 +20,7 @@ env:
 
 jobs:
   web:
+    if: inputs.platform == 'all' || inputs.platform == 'web'
     name: Test and prepare iPhone web demo
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -75,6 +79,7 @@ jobs:
         id: deploy
 
   android:
+    if: inputs.platform == 'all' || inputs.platform == 'android'
     name: Android test APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -97,7 +102,7 @@ jobs:
           NODE_ENV=production npx expo prebuild --platform android --no-install
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006"
           chmod +x android/gradlew
           # Each test build gets its own disposable key. Never upload the keystore.
           keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=ETN Preview"
@@ -129,6 +134,7 @@ jobs:
             ETN-Rapira-preview.sha256
 
   ios:
+    if: inputs.platform == 'all' || inputs.platform == 'ios'
     name: iOS Simulator
     runs-on: macos-26
     timeout-minutes: 45
