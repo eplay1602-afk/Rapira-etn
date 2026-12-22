@@ -7,6 +7,26 @@ import { fetchPublicPages } from './publicPages';
 import { type Feed, parseFeed, fetchFeed, endpoint } from './feed';
 
 export const standalone = !!(globalThis as { __ETN_STANDALONE__?: boolean }).__ETN_STANDALONE__;
+export const pagesPreview = standalone && (globalThis as { __ETN_PAGES__?: boolean }).__ETN_PAGES__ === true;
+async function loadGuest(signal: AbortSignal): Promise<Feed> {
+  if (!pagesPreview) return parseFeed(await fetchPublicPages(signal));
+  const result = await fetch('./etn.json', {
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal,
+    headers: { Accept: 'application/json' },
+  });
+  if (
+    !result.ok ||
+    result.redirected ||
+    !/^application\/json\b/i.test(result.headers.get('content-type') || '')
+  )
+    throw new Error('Не удалось получить сводку ETN');
+  const raw = await result.text();
+  if (raw.length > 1024 * 1024) throw new Error('Слишком большой ответ ETN');
+  return parseFeed(JSON.parse(raw));
+}
 export type Mode = 'demo' | 'guest' | 'public';
 export const initialMode: Mode =
   !standalone && process.env.EXPO_PUBLIC_ETN_MODE === 'public' ? 'public' : 'demo';
@@ -41,10 +61,7 @@ export function useData(mode: Mode) {
     const timer = setTimeout(() => controller.abort(), 12000);
     setBusy(true);
     try {
-      const next =
-        mode === 'guest'
-          ? parseFeed(await fetchPublicPages(controller.signal))
-          : await fetchFeed(controller.signal);
+      const next = mode === 'guest' ? await loadGuest(controller.signal) : await fetchFeed(controller.signal);
       if (current.current !== controller) return;
       if (controller.signal.aborted) throw new Error('Время ожидания истекло');
       setData(next);

@@ -33,7 +33,7 @@ import {
 } from './icons';
 import { s, color, Txt, Wordmark, IconTap, Tap, Badge, Tag, Section, Empty, Button, Menu } from './ui';
 import { Hero, TournamentCard, MatchRow, Pair, tournamentStatus } from './Cards';
-import { useData, type Mode, initialMode, standalone } from './useData';
+import { useData, type Mode, initialMode, standalone, pagesPreview } from './useData';
 import { msk, type Game, stageLabel } from './feed';
 import { Captain, stepName } from './Captain';
 import { Account } from './Account';
@@ -174,9 +174,10 @@ function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => vo
   const clan = page?.type === 'clan' ? rankings.find((c) => c.id === page.id) : undefined;
   const account = <Account profile={profile} open={visit} saved={saved} bookmarks={bookmarks} />;
   const canSwitch =
-    !standalone &&
-    mode !== 'public' &&
-    (Platform.OS !== 'web' || process.env.EXPO_PUBLIC_ETN_WEB_TEST === '1');
+    pagesPreview ||
+    (!standalone &&
+      mode !== 'public' &&
+      (Platform.OS !== 'web' || process.env.EXPO_PUBLIC_ETN_WEB_TEST === '1'));
   const modeButton = canSwitch ? (
     <View style={s.panel}>
       <Menu
@@ -199,8 +200,8 @@ function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => vo
               </Txt>
             </View>
             <Txt font="Body">
-              Ты играешь за капитана Amnyam Team. Выбери четырёх игроков, подтверди готовность и проведи
-              VETO против бота.
+              Ты играешь за капитана Amnyam Team. Выбери четырёх игроков, подтверди готовность и проведи VETO
+              против бота.
             </Txt>
             <Txt tone={color.low} font="Body">
               Ники, пары, расписание, результаты и очки здесь служат для примера. Решения в тренировке не
@@ -220,12 +221,7 @@ function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => vo
             <Txt font="Body" tone={color.low}>
               Вход в профиль, чат и кнопки со стрелкой ↗ ведут на etnrapira.com. Действия там настоящие.
             </Txt>
-            <Button
-              title="Матчи на сайте"
-              quiet
-              icon={ArrowUpRight}
-              onPress={() => visit('/matches.php')}
-            />
+            <Button title="Матчи на сайте" quiet icon={ArrowUpRight} onPress={() => visit('/matches.php')} />
           </View>
         </>
       );
@@ -306,9 +302,7 @@ function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => vo
             <Txt font="Title" size={21}>
               {tour.title}
             </Txt>
-            <Txt tone={color.low}>
-              {[tour.format, tour.teamSize, tour.bo].filter(Boolean).join('  ·  ')}
-            </Txt>
+            <Txt tone={color.low}>{[tour.format, tour.teamSize, tour.bo].filter(Boolean).join('  ·  ')}</Txt>
             <View style={s.rule} />
             {[
               ['Начало', msk(tour.startsAt)],
@@ -623,8 +617,18 @@ function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => vo
         {!isDemo && !!data.generatedAt && (
           <Txt size={12} tone={error ? color.gold : color.low}>
             {mode === 'guest' ? 'Сайт ETN · ' : ''}
-            {error ? 'Сохранено ' : 'Обновлено '}
+            {error ? 'Сохранено ' : pagesPreview ? 'Данные на ' : 'Обновлено '}
             {msk(data.generatedAt)}
+          </Txt>
+        )}
+        {pagesPreview && !isDemo && !page && tab === 0 && !!data.generatedAt && (
+          <Txt
+            size={12}
+            tone={error || Date.now() - Date.parse(data.generatedAt) > 5400000 ? color.gold : color.low}
+          >
+            {error || Date.now() - Date.parse(data.generatedAt) > 5400000
+              ? 'Данные могли устареть. Проверь результат на сайте ETN.'
+              : 'Обновление по расписанию каждые 30 минут. Возможны задержки.'}
           </Txt>
         )}
         {mode === 'guest' && !page && tab === 2 && !!data.generatedAt && (
