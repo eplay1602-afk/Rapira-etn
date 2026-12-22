@@ -31,23 +31,10 @@ import {
   UserRound,
   FlaskConical,
 } from './icons';
-import {
-  s,
-  color,
-  Txt,
-  Wordmark,
-  IconTap,
-  Tap,
-  Badge,
-  Tag,
-  Section,
-  Empty,
-  Button,
-  Menu,
-} from './ui';
+import { s, color, Txt, Wordmark, IconTap, Tap, Badge, Tag, Section, Empty, Button, Menu } from './ui';
 import { Hero, TournamentCard, MatchRow, Pair, tournamentStatus } from './Cards';
-import { useData } from './useData';
-import { msk, type Game } from './feed';
+import { useData, type Mode, initialMode, standalone } from './useData';
+import { msk, type Game, stageLabel } from './feed';
 import { Captain, stepName } from './Captain';
 import { Account } from './Account';
 import { SiteSheet, type SiteProfile } from './SiteSheet';
@@ -88,14 +75,14 @@ function Screen({ children }: { children: React.ReactNode }) {
     </Animated.View>
   );
 }
-function Main() {
+function Main({ mode, switchMode }: { mode: Mode; switchMode: (next: Mode) => void }) {
   const [loaded, fontError] = useFonts({
     Body: Manrope_500Medium,
     Bold: Manrope_800ExtraBold,
     Title: Unbounded_700Bold,
   });
   const { ready, saved, state, dispatch, data, isDemo, stars, toggleStar, refresh, busy, error } =
-    useData();
+    useData(mode);
   const { tournaments, matches, rankings } = data;
   const [tab, setTab] = useState(0);
   const [trail, setTrail] = useState<Page[]>([]);
@@ -186,6 +173,20 @@ function Main() {
   const tour = page?.type === 'tour' ? tournaments.find((t) => t.id === page.id) : undefined;
   const clan = page?.type === 'clan' ? rankings.find((c) => c.id === page.id) : undefined;
   const account = <Account profile={profile} open={visit} saved={saved} bookmarks={bookmarks} />;
+  const canSwitch =
+    !standalone &&
+    mode !== 'public' &&
+    (Platform.OS !== 'web' || process.env.EXPO_PUBLIC_ETN_WEB_TEST === '1');
+  const modeButton = canSwitch ? (
+    <View style={s.panel}>
+      <Menu
+        title={isDemo ? 'Данные с сайта ETN' : 'Вернуться в тренировку'}
+        sub={isDemo ? 'Турниры, матчи и рейтинг кланов' : 'Состав и VETO против бота'}
+        icon={isDemo ? RefreshCw : FlaskConical}
+        onPress={() => switchMode(isDemo ? 'guest' : 'demo')}
+      />
+    </View>
+  ) : null;
   function content() {
     if (page?.type === 'about')
       return (
@@ -215,6 +216,7 @@ function Main() {
           </View>
           <View style={[s.panel, s.pad, s.stack]}>
             <Txt>Рабочий сайт</Txt>
+            {modeButton}
             <Txt font="Body" tone={color.low}>
               Вход в профиль, чат и кнопки со стрелкой ↗ ведут на etnrapira.com. Действия там настоящие.
             </Txt>
@@ -249,7 +251,7 @@ function Main() {
             )}
             <View style={s.between}>
               <Txt size={12} tone={color.low}>
-                {training ? 'Полуфинал нижней сетки' : 'Раунд ' + game.round}
+                {training ? 'Полуфинал нижней сетки' : stageLabel(game)}
               </Txt>
               <Tag tint={game.status === 'live' ? color.hot : color.violet}>
                 {training
@@ -292,7 +294,9 @@ function Main() {
       );
     if (tour) {
       const inTour = matches.filter((m) => m.tournamentId === tour.id);
-      const rounds = [...new Set(inTour.map((m) => m.round))].sort((a, b) => a - b);
+      const rounds = [
+        ...new Set([...inTour].sort((a, b) => (a.round || 999) - (b.round || 999)).map(stageLabel)),
+      ];
       return (
         <>
           <View style={[s.panel, s.pad, s.stack]}>
@@ -335,8 +339,8 @@ function Main() {
           {rounds.length ? (
             rounds.map((r) => (
               <React.Fragment key={r}>
-                <Section title={'Раунд ' + r} />
-                {gameList(inTour.filter((m) => m.round === r))}
+                <Section title={r} />
+                {gameList(inTour.filter((m) => stageLabel(m) === r))}
               </React.Fragment>
             ))
           ) : (
@@ -372,13 +376,20 @@ function Main() {
         </>
       );
     if (page) return <Empty>Записи больше нет в расписании.</Empty>;
-    if (tab === 4) return account;
+    if (tab === 4)
+      return (
+        <>
+          {modeButton}
+          {account}
+        </>
+      );
     if (!isDemo && !data.generatedAt)
       return busy ? (
         <ActivityIndicator color={color.violet} size="large" />
       ) : (
         <View style={[s.panel, s.pad, s.stack]}>
           <Txt>Расписание временно недоступно</Txt>
+          {modeButton}
           <Txt tone={color.low} font="Body">
             Проверь подключение или открой нужный раздел на сайте ETN.
           </Txt>
@@ -405,6 +416,7 @@ function Main() {
               demo={isDemo}
             />
           )}
+          {modeButton}
           <Section title="Матчи" right="Все матчи" onPress={() => change(2)} />
           {gameList(matches.slice(1, 4), 'Других матчей пока нет.')}
           <Section title="Турниры" right="Все турниры" onPress={() => change(1)} />
@@ -610,8 +622,14 @@ function Main() {
         )}
         {!isDemo && !!data.generatedAt && (
           <Txt size={12} tone={error ? color.gold : color.low}>
-            {error ? 'Нет связи. Сохранено ' : 'Обновлено '}
+            {mode === 'guest' ? 'Сайт ETN · ' : ''}
+            {error ? 'Сохранено ' : 'Обновлено '}
             {msk(data.generatedAt)}
+          </Txt>
+        )}
+        {mode === 'guest' && !page && tab === 2 && !!data.generatedAt && (
+          <Txt tone={color.low} size={12}>
+            Показаны матчи с первой страницы ETN.
           </Txt>
         )}
         <Screen key={pageKey}>{content()}</Screen>
@@ -661,10 +679,11 @@ function Main() {
 }
 
 export default function App() {
+  const [mode, setMode] = useState<Mode>(initialMode);
   return (
     <SafeAreaProvider style={{ backgroundColor: color.bg }}>
       <StatusBar style="light" />
-      <Main />
+      <Main key={mode} mode={mode} switchMode={setMode} />
     </SafeAreaProvider>
   );
 }

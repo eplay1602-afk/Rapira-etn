@@ -18,6 +18,7 @@ export type Game = {
   status: 'pending' | 'live' | 'finished';
   startsAt: string | null;
   round: number;
+  stage?: string;
   bo: string;
   a: Team;
   b: Team;
@@ -81,6 +82,7 @@ export function parseFeed(value: unknown): Feed {
         ['pending', 'live', 'finished'].includes(m.status) &&
         (m.startsAt === null || time(m.startsAt)) &&
         num(m.round) &&
+        (m.stage === undefined || str(m.stage)) &&
         str(m.bo) &&
         team(m.a) &&
         team(m.b) &&
@@ -121,4 +123,8 @@ export async function fetchFeed(signal: AbortSignal) {
   const raw = await r.text();
   if (raw.length > 1024 * 1024) throw new Error('Слишком большой ответ ETN');
   return parseFeed(JSON.parse(raw));
+}
+
+export function stageLabel(game: Game) {
+  return game.stage || (game.round > 0 ? 'Раунд ' + game.round : 'Финальный этап');
 }

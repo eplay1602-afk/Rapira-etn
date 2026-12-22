@@ -12,7 +12,7 @@ import {
   CalendarDays,
   Clock3,
 } from './icons';
-import { type Game, type Tournament, msk } from './feed';
+import { type Game, type Tournament, msk, stageLabel } from './feed';
 import { s, color, Txt, Tap, Badge, Tag, art, jersey, counter } from './ui';
 export const tournamentStatus = {
   registration: 'Регистрация',
@@ -155,7 +155,7 @@ export function Hero({
               {title}
             </Txt>
             <Txt size={small ? 11 : 12} tone="#e7dffa" style={{ marginTop: 4 }}>
-              {demo ? 'Полуфинал нижней сетки' : 'Раунд ' + game.round} · {game.bo}
+              {demo ? 'Полуфинал нижней сетки' : stageLabel(game)} · {game.bo}
             </Txt>
             <View style={[s.row, { marginTop: 8, gap: 5 }]}>
               <Clock3 size={13} color="#eae4ff" />
