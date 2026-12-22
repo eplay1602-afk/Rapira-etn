@@ -13,7 +13,7 @@ on:
     - cron: '13,43 * * * *'
   push:
     branches: [main]
-    paths: ['.github/workflows/preview.yml']
+    paths: ['.github/workflows/preview.yml', 'ETN-public.json']
 
 permissions:
   contents: read
@@ -37,23 +37,38 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci --no-fund --no-audit
-      - run: npm run check && npm test
-      - run: npm run preview
-      - name: Prepare the web app and read public ETN results
+      - name: Validate guest data before building
+        id: guest
+        env:
+          NODE_OPTIONS: --dns-result-order=ipv4first
         run: |
+          mode=''
+          case "$GITHUB_EVENT_NAME" in
+            push) mode='--bootstrap' ;;
+            schedule) mode='--scheduled' ;;
+          esac
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON webSnapshot.mjs "$mode"
+          if test -s public-demo/etn.json; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Check and bundle the app
+        if: steps.guest.outputs.ready == 'true'
+        run: |
+          npm ci --no-fund --no-audit
+          npm run check
+          npm test
+          npm run preview
           node packagePages.mjs
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON webSnapshot.mjs
-          test -s public-demo/etn.json
       - uses: actions/upload-pages-artifact@v4
+        if: steps.guest.outputs.ready == 'true'
         with:
           path: public-demo
+    outputs:
+      ready: ${{ steps.guest.outputs.ready }}
 
   deploy:
     name: Publish demo on GitHub Pages
     needs: web
     concurrency: pages
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.web.outputs.ready == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
