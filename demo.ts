@@ -1,0 +1,96 @@
+import type { Feed, Game, Clan } from './feed';
+
+// Synthetic fixtures. Never mix IDs, bookmarks or match actions with a live server.
+export const players = ['Neokzzless', 'Thunderstorm', 'xenophobia', 'majesty', 'FLOPIX'];
+const teams: Clan[] = [
+  ['Amnyam Team', 'AT', 2530],
+  ['Sneakers Esports', 'SK', 2390],
+  ['Espada', 'ED', 2160],
+  ['Bzz Team', 'BZ', 1985],
+  ['4XWAY', '4X', 1850],
+  ['TRX', 'TX', 1720],
+  ['One Foxes', 'OF', 1655],
+  ['drgy Esports', 'DG', 1495],
+].map(([name, tag, pts], i) => ({
+  id: i + 1,
+  name: String(name),
+  logo: null,
+  tag: String(tag),
+  pts: Number(pts),
+}));
+const date = (day: number, hour: number) => '2026-12-' + day + 'T' + hour + ':00:00+03:00';
+const game = (
+  id: number,
+  a: number,
+  b: number,
+  hour: number,
+  status: Game['status'],
+  scoreA: number | null = null,
+  scoreB: number | null = null,
+  round = 1,
+): Game => ({
+  id,
+  tournamentId: 1,
+  status,
+  startsAt: date(status === 'finished' ? 18 : 19, hour),
+  round,
+  bo: 'BO3',
+  a: teams[a],
+  b: teams[b],
+  scoreA,
+  scoreB,
+  technical: false,
+});
+export const demo: Feed = {
+  version: 1,
+  generatedAt: '2026-12-19T15:22:05Z',
+  tournaments: [
+    {
+      id: 1,
+      title: 'ETN OPEN S3',
+      status: 'live',
+      startsAt: date(15, 18),
+      format: 'Double Elimination',
+      bo: 'BO3',
+      teamSize: '4×4',
+      prize: '10 000 GOLD',
+      teams: 16,
+      capacity: 16,
+    },
+    {
+      id: 2,
+      title: '1×1 CUP S1',
+      status: 'registration',
+      startsAt: date(26, 18),
+      format: 'Single Elimination',
+      bo: 'BO1',
+      teamSize: '1×1',
+      prize: '1 000 GOLD',
+      teams: 24,
+      capacity: 32,
+    },
+    {
+      id: 3,
+      title: 'ETN OPEN S2',
+      status: 'finished',
+      startsAt: '2026-11-29T17:00:00+03:00',
+      format: 'Double Elimination',
+      bo: 'BO3',
+      teamSize: '4×4',
+      prize: '5 000 GOLD',
+      teams: 8,
+      capacity: 8,
+    },
+  ],
+  matches: [
+    game(1, 0, 1, 19, 'pending', null, null, 3),
+    game(2, 2, 3, 18, 'live', 1, 0, 3),
+    game(3, 4, 5, 20, 'pending', null, null, 3),
+    game(4, 6, 7, 21, 'pending', null, null, 3),
+    game(5, 0, 4, 18, 'finished', 2, 0, 2),
+    game(6, 1, 7, 19, 'finished', 2, 1, 2),
+    game(7, 3, 5, 20, 'finished', 2, 1, 2),
+    { ...game(8, 6, 0, 20, 'finished', 0, 2, 1), tournamentId: 3, startsAt: '2026-11-29T20:00:00+03:00' },
+  ],
+  rankings: teams,
+};
